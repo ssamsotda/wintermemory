@@ -94,22 +94,32 @@ function snd(type){
     if(type==='ding'){beep(784,0,.3,.3);beep(988,.25,.3,.3);beep(1318,.5,.8,.3)}
   }catch(e){}
 }
-function shuffleRound(n,len){
+const DIFF={easy:{n:[3,3,4,4,4,5,5,5],see:7,think:7,shufFrom:99},normal:{n:[4,4,6,6,6,8,8,8],see:0,think:5,shufFrom:2},hard:{n:[6,6,6,8,8,8,8,8],see:5,think:5,shufFrom:1}};
+let dif='normal';
+function shuffleRound(n,len,shuf){
   const pick=[...NAMES].sort(()=>Math.random()-.5).slice(0,len);
   const o=[...Array(len).keys()];
-  if(n>=2){do{o.sort(()=>Math.random()-.5)}while(o.filter((v,i)=>v===i).length>1)}
-  return {items:pick,miss:Math.floor(Math.random()*len),order:o};
+  if(shuf){do{o.sort(()=>Math.random()-.5)}while(o.filter((v,i)=>v===i).length>1)}
+  return {items:pick,miss:Math.floor(Math.random()*len),order:o,shuf};
 }
-function newGame(random){
-  rounds=random?RD.map((r,i)=>shuffleRound(i+1,r.items.length)):RD;
+function newGame(d){
+  dif=DIFF[d]?d:'normal';const D=DIFF[dif];
+  rounds=D.n.map((len,i)=>shuffleRound(i+1,len,i+1>=D.shufFrom));
   k=0; roundIntro();
 }
-function cols(n){return n===6?3:4}
+function cols(n){return n<=5?n:n===6?3:4}
 function card(name,cls=''){return cls==='q'?'<div class="card q">?</div>':`<div class="card ${cls}"><img src="${SV[name]}" alt=""><div>${name}</div></div>`}
 function grid(r,mode){
   const n=r.items.length, order=mode==='show'?[...Array(n).keys()]:r.order;
-  stage.innerHTML=`<div id="grid" style="grid-template-columns:repeat(${cols(n)},minmax(0,1fr));max-width:${n===6?'1100px':'1500px'}">`+
+  stage.innerHTML=`<div id="grid" style="grid-template-columns:repeat(${cols(n)},minmax(0,1fr));max-width:${n===6?'1100px':n<=3?'1000px':'1500px'}">`+
    order.map(i=>card(r.items[i], i===r.miss?(mode==='miss'?'q':mode==='ans'?'ans':''):'')).join('')+'</div>';
+  fitGrid();
+}
+function fitGrid(){
+  const g=$('#grid');if(!g)return;const n=g.children.length,c=cols(n),rows=Math.ceil(n/c);
+  const gap=parseFloat(getComputedStyle(g).rowGap)||20,cg=parseFloat(getComputedStyle(g).columnGap)||20;
+  const H=stage.clientHeight-10,cardH=(H-gap*(rows-1))/rows,maxW=c*cardH*0.92+cg*(c-1);
+  const cap=n===6?1100:n<=3?1000:1500;g.style.maxWidth=Math.min(cap,maxW)+'px';
 }
 function buttons(list){bar.innerHTML='';if(!list.some(x=>x[0]==='처음으로'))list=[['처음으로',title,1],...list];list.forEach(([t,f,sub])=>{const b=document.createElement('button');b.textContent=t;if(sub)b.className='sub';b.onclick=f;bar.appendChild(b)})}
 function top(t,c,showTag){msg.textContent=t;msg.className=c||'';tag.style.display=showTag?'block':'none';cd.style.display='none'}
@@ -121,11 +131,11 @@ function title(){
   clearInterval(timer);clearTimeout(ftimer);clearInterval(fclock);top('');score.textContent='';bar.innerHTML='';
   const im=n=>`<img src="${SV[n]}" alt="">`;
   stage.innerHTML=`<div class="big"><h1 style="font-size:clamp(40px,9vh,110px)">겨울 <span style="display:inline">기억력 게임</span></h1>
-   <div class="pick"><div class="pk"><div class="row">${['눈사람','장갑','루돌프'].map(im).join('')}</div><h2>무엇이 없어졌을까?</h2><p>없어진 그림을 찾아요<br>8라운드</p>
-   <div class="row"><button id="g1">시작하기</button></div></div>
+   <div class="pick"><div class="pk"><div class="row">${['눈사람','장갑','루돌프'].map(im).join('')}</div><h2>무엇이 없어졌을까?</h2><p>없어진 그림을 찾아요<br>8라운드 · 난이도를 골라요</p>
+   <div class="row"><button id="g1" class="sub">쉬움</button><button id="g2">보통</button><button id="g4" class="sub">어려움</button></div></div>
    <div class="pk"><div class="row mr"><span class="mini ok">${im('붕어빵')}</span><span class="mini">?</span><span class="mini ok">${im('붕어빵')}</span><span class="mini">?</span></div><h2>짝꿍 카드 뒤집기</h2><p>같은 그림 두 장을 찾아요<br>4장부터 20장까지</p>
    <div class="row"><button id="g3">시작하기</button></div></div></div></div>`;
-  $('#g1').onclick=()=>newGame(true);$('#g3').onclick=()=>flipStart(0);
+  $('#g1').onclick=()=>newGame('easy');$('#g2').onclick=()=>newGame('normal');$('#g4').onclick=()=>newGame('hard');$('#g3').onclick=()=>flipStart(0);
 }
 // ---- 짝꿍 카드 뒤집기 ----
 const LV=[4,6,8,12,16,20];
@@ -173,20 +183,20 @@ function flipClear(){
 function roundIntro(){
   clearInterval(timer);const r=rounds[k],n=r.items.length;top('');snd('bell');
   score.textContent=`${k+1} / ${rounds.length}`;
-  stage.innerHTML=`<div class="big"><h1><span>${k+1}라운드</span></h1><p>그림 ${n}개를<br>잘 기억해요!</p>${k>=1?'<div class="pill">이번엔 자리도 바뀌어요!</div>':''}</div>`;
+  stage.innerHTML=`<div class="big"><h1><span>${k+1}라운드</span></h1><p>그림 ${n}개를<br>잘 기억해요!</p>${r.shuf?'<div class="pill">이번엔 자리도 바뀌어요!</div>':''}</div>`;
   buttons([['그림 보기',show]]);
 }
 function show(){
   const r=rounds[k];top('잘 보고 기억해요!');grid(r,'show');buttons([]);
-  count(r.items.length===8?7:5,eyes);
+  count(DIFF[dif].see||(r.items.length===8?7:5),eyes);
 }
 function eyes(){
   top('');stage.innerHTML='<div class="big"><h1>눈을 꼭<span>감아요!</span></h1></div>';buttons([]);
   clearTimeout(timer);timer=setTimeout(miss,2500);
 }
 function miss(){
-  const r=rounds[k];top('무엇이 없어졌을까?','c',k>=1);grid(r,'miss');
-  buttons([['정답 보기',answer]]);count(5,()=>{});
+  const r=rounds[k];top('무엇이 없어졌을까?','c',r.shuf);grid(r,'miss');
+  buttons([['정답 보기',answer]]);count(DIFF[dif].think,()=>{});
 }
 function answer(){
   clearInterval(timer);const r=rounds[k];top(`정답은 ${r.items[r.miss]}!`,'',false);grid(r,'ans');snd('ding');
@@ -195,7 +205,7 @@ function answer(){
 function end(){
   top('');score.textContent='';snd('ding');
   stage.innerHTML=`<div class="big"><div class="emo">${['눈사람','붕어빵','선물'].map(n=>`<img src="${SV[n]}" alt="">`).join('')}</div><h1><span>참 잘했어요!</span></h1><p>몇 개나 맞혔나요?</p></div>`;
-  buttons([['처음으로',title,1],['새 문제로 또 하기',()=>newGame(true)]]);
+  buttons([['처음으로',title,1],['새 문제로 또 하기',()=>newGame(dif)]]);
 }
 
 // ---- 신나는 배경음악 ----
@@ -242,7 +252,7 @@ const cv=$('#snow'),cx=cv.getContext('2d');let flakes=[];
 function size(){cv.width=innerWidth;cv.height=innerHeight;flakes=Array.from({length:90},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,r:1.5+Math.random()*3,s:.3+Math.random()*.8}))}
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fall(){cx.clearRect(0,0,cv.width,cv.height);cx.fillStyle='#fff';for(const f of flakes){if(!still){f.y+=f.s;f.x+=Math.sin(f.y/40)*.3;if(f.y>cv.height){f.y=-5;f.x=Math.random()*cv.width}}cx.beginPath();cx.arc(f.x,f.y,f.r,0,7);cx.fill()}if(!still)requestAnimationFrame(fall)}
-const ro=new ResizeObserver(()=>{size();flipLayout()});ro.observe(document.body);size();fall();
+const ro=new ResizeObserver(()=>{size();flipLayout();fitGrid()});ro.observe(document.body);size();fall();
 title();
 }
 </script>
